@@ -13,3 +13,13 @@ if (!process.env.DATABASE_URL) {
 
 export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 export const db = drizzle({ client: pool, schema });
+
+// Test connection and log success
+pool.connect()
+  .then(() => {
+    console.log("✅ Neon PostgreSQL connected successfully");
+  })
+  .catch((error) => {
+    console.error("❌ Neon PostgreSQL connection failed:", error);
+    process.exit(1);
+  });
