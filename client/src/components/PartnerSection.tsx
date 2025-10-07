@@ -4,10 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Umbrella } from "lucide-react";
+import { Users } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
 
 export default function PartnerSection() {
   const { toast } = useToast();
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     company: "",
     contact: "",
@@ -17,14 +19,30 @@ export default function PartnerSection() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsSubmitting(true);
     
-    //todo: remove mock functionality
-    console.log("Partner inquiry submitted:", formData);
-    toast({
-      title: "문의가 접수되었습니다",
-      description: "빠른 시일 내에 연락드리겠습니다."
-    });
-    setFormData({ company: "", contact: "", phone: "", email: "" });
+    try {
+      const response = await apiRequest("/api/partner", {
+        method: "POST",
+        body: JSON.stringify(formData),
+      });
+
+      if (response.success) {
+        toast({
+          title: "문의가 접수되었습니다",
+          description: "빠른 시일 내에 연락드리겠습니다."
+        });
+        setFormData({ company: "", contact: "", phone: "", email: "" });
+      }
+    } catch (error: any) {
+      toast({
+        title: "문의 접수 실패",
+        description: error.message || "입력값을 다시 확인해주세요.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -33,7 +51,7 @@ export default function PartnerSection() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           <div>
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary mb-6">
-              <Umbrella className="w-4 h-4" />
+              <Users className="w-4 h-4" />
               <span className="text-sm font-medium">파트너십</span>
             </div>
             
@@ -43,10 +61,10 @@ export default function PartnerSection() {
             
             <div className="space-y-4">
               <p className="text-lg leading-relaxed">
-                재활용 및 재사용 우산에 광고를 넣어서 무료 공유 우산 서비스를 시작합니다.
+                CurAIte는 다양한 AI 기업 및 교육기관과 함께 대학생 맞춤형 AI 학습 생태계를 만들어갑니다.
               </p>
-              <p className="text-muted-foreground">
-                도둑맞을 걱정도 없습니다.
+              <p className="text-muted-foreground leading-relaxed">
+                파트너 협력 및 광고 제안을 원하신다면 아래 폼을 작성해주세요.
               </p>
             </div>
           </div>
@@ -69,7 +87,7 @@ export default function PartnerSection() {
                 </div>
                 
                 <div>
-                  <Label htmlFor="contact">대표자명</Label>
+                  <Label htmlFor="contact">담당자명</Label>
                   <Input
                     id="contact"
                     value={formData.contact}
@@ -103,8 +121,13 @@ export default function PartnerSection() {
                   />
                 </div>
                 
-                <Button type="submit" className="w-full" data-testid="button-submit-partner">
-                  문의하기
+                <Button 
+                  type="submit" 
+                  className="w-full" 
+                  disabled={isSubmitting}
+                  data-testid="button-submit-partner"
+                >
+                  {isSubmitting ? "처리 중..." : "문의하기"}
                 </Button>
               </form>
             </CardContent>

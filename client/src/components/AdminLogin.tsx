@@ -6,10 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Lock } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
 
 export default function AdminLogin() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [credentials, setCredentials] = useState({
     username: "",
     password: ""
@@ -17,21 +19,29 @@ export default function AdminLogin() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsSubmitting(true);
     
-    //todo: remove mock functionality
-    if (credentials.username === "admin" && credentials.password === "123456") {
-      console.log("Admin login successful");
-      toast({
-        title: "로그인 성공",
-        description: "관리자 페이지로 이동합니다."
+    try {
+      const response = await apiRequest("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify(credentials),
       });
-      setLocation("/admin/dashboard");
-    } else {
+
+      if (response.success) {
+        toast({
+          title: "로그인 성공",
+          description: "관리자 페이지로 이동합니다."
+        });
+        setLocation("/admin/dashboard");
+      }
+    } catch (error: any) {
       toast({
         title: "로그인 실패",
-        description: "아이디 또는 비밀번호가 올바르지 않습니다.",
+        description: error.message || "아이디 또는 비밀번호가 올바르지 않습니다.",
         variant: "destructive"
       });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -72,8 +82,13 @@ export default function AdminLogin() {
               />
             </div>
             
-            <Button type="submit" className="w-full" data-testid="button-admin-login">
-              로그인
+            <Button 
+              type="submit" 
+              className="w-full" 
+              disabled={isSubmitting}
+              data-testid="button-admin-login"
+            >
+              {isSubmitting ? "처리 중..." : "로그인"}
             </Button>
           </form>
         </CardContent>

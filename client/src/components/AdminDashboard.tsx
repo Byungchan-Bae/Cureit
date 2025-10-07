@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -6,30 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Users, MessageSquare, Wrench, Plus, Pencil, Trash2 } from "lucide-react";
+import { Users, MessageSquare, Wrench, Plus, Trash2, LogOut } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
-//todo: remove mock functionality
-const mockUsers = [
-  { id: "1", email: "student1@university.ac.kr", major: "컴퓨터공학과", grade: 3, goals: "코딩", budgetTier: "무료", createdAt: "2025-01-15" },
-  { id: "2", email: "student2@university.ac.kr", major: "경영학과", grade: 2, goals: "발표", budgetTier: "학생할인", createdAt: "2025-01-14" }
-];
-
-//todo: remove mock functionality
-const mockPartners = [
-  { id: "1", company: "테크스타트", contact: "김철수", phone: "010-1234-5678", email: "contact@techstart.com", createdAt: "2025-01-15" },
-  { id: "2", company: "이노베이션", contact: "이영희", phone: "010-9876-5432", email: "info@innovation.com", createdAt: "2025-01-14" }
-];
-
-//todo: remove mock functionality
-const mockToolsData = [
-  { id: "1", name: "ChatGPT", category: "대화형 AI", tags: ["AI", "챗봇"], difficulty: 1, priceType: "무료", url: "https://chat.openai.com", description: "대화형 AI 도구" },
-  { id: "2", name: "Notion AI", category: "생산성", tags: ["노트", "협업"], difficulty: 2, priceType: "학생할인", url: "https://notion.so", description: "노트 및 협업 도구" }
-];
+import { useLocation } from "wouter";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { User, PartnerInquiry, Tool } from "@shared/schema";
 
 export default function AdminDashboard() {
   const { toast } = useToast();
-  const [tools, setTools] = useState(mockToolsData);
+  const [, setLocation] = useLocation();
   const [isAddingTool, setIsAddingTool] = useState(false);
   const [newTool, setNewTool] = useState({
     name: "",
@@ -41,32 +27,95 @@ export default function AdminDashboard() {
     description: ""
   });
 
+  const { data: usersData } = useQuery<{ success: boolean; users: User[] }>({
+    queryKey: ['/api/admin/users'],
+  });
+
+  const { data: partnersData } = useQuery<{ success: boolean; inquiries: PartnerInquiry[] }>({
+    queryKey: ['/api/admin/partners'],
+  });
+
+  const { data: toolsData } = useQuery<{ success: boolean; tools: Tool[] }>({
+    queryKey: ['/api/tools'],
+  });
+
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("/api/admin/logout", {
+        method: "POST",
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "로그아웃되었습니다" });
+      setLocation("/admin");
+    },
+  });
+
+  const addToolMutation = useMutation({
+    mutationFn: async (toolData: any) => {
+      return await apiRequest("/api/admin/tools", {
+        method: "POST",
+        body: JSON.stringify(toolData),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/tools'] });
+      toast({ title: "툴이 추가되었습니다" });
+      setIsAddingTool(false);
+      setNewTool({ name: "", category: "", tags: "", difficulty: "1", priceType: "무료", url: "", description: "" });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "툴 추가 실패",
+        description: error.message || "입력값을 다시 확인해주세요.",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const deleteToolMutation = useMutation({
+    mutationFn: async (toolId: string) => {
+      return await apiRequest(`/api/admin/tools/${toolId}`, {
+        method: "DELETE",
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/tools'] });
+      toast({ title: "툴이 삭제되었습니다" });
+    },
+  });
+
   const handleAddTool = () => {
-    //todo: remove mock functionality
-    const tool = {
-      id: String(tools.length + 1),
+    const toolData = {
       ...newTool,
-      tags: newTool.tags.split(",").map(t => t.trim()),
+      tags: newTool.tags.split(",").map(t => t.trim()).filter(t => t),
       difficulty: parseInt(newTool.difficulty)
     };
-    setTools([...tools, tool]);
-    setNewTool({ name: "", category: "", tags: "", difficulty: "1", priceType: "무료", url: "", description: "" });
-    setIsAddingTool(false);
-    toast({ title: "툴이 추가되었습니다" });
+    addToolMutation.mutate(toolData);
   };
 
   const handleDeleteTool = (id: string) => {
-    //todo: remove mock functionality
-    setTools(tools.filter(t => t.id !== id));
-    toast({ title: "툴이 삭제되었습니다" });
+    if (confirm("정말 삭제하시겠습니까?")) {
+      deleteToolMutation.mutate(id);
+    }
   };
 
   return (
     <div className="min-h-screen py-8 px-4">
       <div className="container mx-auto max-w-7xl">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">관리자 대시보드</h1>
-          <p className="text-muted-foreground">시스템 데이터를 관리하고 모니터링하세요</p>
+        <div className="mb-8 flex justify-between items-center">
+          <div>
+            <h1 className="text-3xl font-bold mb-2">관리자 대시보드</h1>
+            <p className="text-muted-foreground">시스템 데이터를 관리하고 모니터링하세요</p>
+          </div>
+          <Button 
+            variant="outline" 
+            onClick={() => logoutMutation.mutate()}
+            data-testid="button-logout"
+          >
+            <LogOut className="w-4 h-4 mr-2" />
+            로그아웃
+          </Button>
         </div>
 
         <Tabs defaultValue="users" className="space-y-6">
@@ -91,19 +140,26 @@ export default function AdminDashboard() {
                 <CardTitle>사용자 리스트</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
-                  {mockUsers.map((user) => (
-                    <div key={user.id} className="flex items-center justify-between p-4 border rounded-lg hover-elevate" data-testid={`user-row-${user.id}`}>
-                      <div className="space-y-1">
-                        <div className="font-medium" data-testid={`text-email-${user.id}`}>{user.email}</div>
-                        <div className="text-sm text-muted-foreground">
-                          {user.major} · {user.grade}학년 · {user.goals}
+                {usersData?.users && usersData.users.length > 0 ? (
+                  <div className="space-y-4">
+                    {usersData.users.map((user) => (
+                      <div key={user.id} className="flex items-center justify-between p-4 border rounded-lg hover-elevate" data-testid={`user-row-${user.id}`}>
+                        <div className="space-y-1">
+                          <div className="font-medium" data-testid={`text-email-${user.id}`}>{user.email}</div>
+                          <div className="text-sm text-muted-foreground">
+                            {user.major} · {user.grade}학년 · {user.goals}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {new Date(user.createdAt).toLocaleDateString('ko-KR')}
+                          </div>
                         </div>
+                        <Badge>{user.budgetTier}</Badge>
                       </div>
-                      <Badge>{user.budgetTier}</Badge>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-center text-muted-foreground py-8">등록된 사용자가 없습니다.</p>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -114,19 +170,25 @@ export default function AdminDashboard() {
                 <CardTitle>파트너 문의</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
-                  {mockPartners.map((partner) => (
-                    <div key={partner.id} className="p-4 border rounded-lg hover-elevate" data-testid={`partner-row-${partner.id}`}>
-                      <div className="space-y-2">
-                        <div className="font-medium" data-testid={`text-company-${partner.id}`}>{partner.company}</div>
-                        <div className="text-sm text-muted-foreground">
-                          {partner.contact} · {partner.phone} · {partner.email}
+                {partnersData?.inquiries && partnersData.inquiries.length > 0 ? (
+                  <div className="space-y-4">
+                    {partnersData.inquiries.map((partner) => (
+                      <div key={partner.id} className="p-4 border rounded-lg hover-elevate" data-testid={`partner-row-${partner.id}`}>
+                        <div className="space-y-2">
+                          <div className="font-medium" data-testid={`text-company-${partner.id}`}>{partner.company}</div>
+                          <div className="text-sm text-muted-foreground">
+                            {partner.contact} · {partner.phone} · {partner.email}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {new Date(partner.createdAt).toLocaleDateString('ko-KR')}
+                          </div>
                         </div>
-                        <div className="text-xs text-muted-foreground">{partner.createdAt}</div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-center text-muted-foreground py-8">접수된 문의가 없습니다.</p>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -175,33 +237,40 @@ export default function AdminDashboard() {
                         <Textarea value={newTool.description} onChange={(e) => setNewTool({...newTool, description: e.target.value})} data-testid="input-tool-description" />
                       </div>
                       <div className="flex gap-2">
-                        <Button onClick={handleAddTool} data-testid="button-save-tool">저장</Button>
+                        <Button onClick={handleAddTool} disabled={addToolMutation.isPending} data-testid="button-save-tool">
+                          {addToolMutation.isPending ? "저장 중..." : "저장"}
+                        </Button>
                         <Button variant="outline" onClick={() => setIsAddingTool(false)} data-testid="button-cancel-tool">취소</Button>
                       </div>
                     </CardContent>
                   </Card>
                 )}
 
-                {tools.map((tool) => (
-                  <div key={tool.id} className="flex items-center justify-between p-4 border rounded-lg hover-elevate" data-testid={`tool-row-${tool.id}`}>
-                    <div className="space-y-1 flex-1">
-                      <div className="font-medium" data-testid={`text-tool-name-${tool.id}`}>{tool.name}</div>
-                      <div className="text-sm text-muted-foreground">{tool.description}</div>
-                      <div className="flex gap-2 mt-2">
-                        <Badge variant="outline">{tool.category}</Badge>
-                        <Badge>{tool.priceType}</Badge>
+                {toolsData?.tools && toolsData.tools.length > 0 ? (
+                  toolsData.tools.map((tool) => (
+                    <div key={tool.id} className="flex items-center justify-between p-4 border rounded-lg hover-elevate" data-testid={`tool-row-${tool.id}`}>
+                      <div className="space-y-1 flex-1">
+                        <div className="font-medium" data-testid={`text-tool-name-${tool.id}`}>{tool.name}</div>
+                        <div className="text-sm text-muted-foreground">{tool.description}</div>
+                        <div className="flex gap-2 mt-2">
+                          <Badge variant="outline">{tool.category}</Badge>
+                          <Badge>{tool.priceType}</Badge>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button variant="ghost" size="icon" data-testid={`button-edit-${tool.id}`}>
-                        <Pencil className="w-4 h-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => handleDeleteTool(tool.id)} data-testid={`button-delete-${tool.id}`}>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        onClick={() => handleDeleteTool(tool.id)} 
+                        disabled={deleteToolMutation.isPending}
+                        data-testid={`button-delete-${tool.id}`}
+                      >
                         <Trash2 className="w-4 h-4" />
                       </Button>
                     </div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  !isAddingTool && <p className="text-center text-muted-foreground py-8">등록된 AI 툴이 없습니다.</p>
+                )}
               </CardContent>
             </Card>
           </TabsContent>

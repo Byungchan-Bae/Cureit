@@ -1,6 +1,7 @@
 import HeroSection from "@/components/HeroSection";
 import FeatureCards from "@/components/FeatureCards";
 import PartnerSection from "@/components/PartnerSection";
+import Footer from "@/components/Footer";
 
 export default function Home() {
   return (
@@ -8,6 +9,7 @@ export default function Home() {
       <HeroSection />
       <FeatureCards />
       <PartnerSection />
+      <Footer />
     </div>
   );
 }
