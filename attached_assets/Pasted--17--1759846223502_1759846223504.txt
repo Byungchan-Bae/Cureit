@@ -1,0 +1,255 @@
+> 너는 17년차 풀스택 개발자다.
+아래의 모든 요구사항을 한 글자도 누락 없이, 정확하게 구현한다.
+임의의 더미 데이터, 가짜 응답, 할루시네이션은 절대 금지된다.
+모든 데이터는 실제 DB(PostgreSQL + Neon)에 연동되어야 하며,
+제출 즉시 저장되고 관리자 페이지에 실시간 반영되어야 한다.
+
+
+
+
+---
+
+🚨 중요 지시
+
+> 현재 “DB가 정상적으로 작동하지 않음” 오류가 발생하고 있다.
+따라서 PostgreSQL을 Neon과 실제로 연동하는 데이터베이스를 생성하고 연결하라.
+
+DB는 반드시 실제 Neon PostgreSQL 인스턴스를 사용해야 한다.
+
+Prisma 연결 시 DATABASE_URL을 .env에서 읽고, SSL 모드를 require로 설정하라.
+
+DB 연결 확인 시, 서버 콘솔에 “✅ Neon PostgreSQL connected successfully” 로그를 출력하라.
+
+DB 연동 실패 시 즉시 오류 로그를 출력하고, 가짜 응답을 생성하지 말라.
+
+
+
+
+
+---
+
+A. 서비스 개요
+
+서비스명: CurAIte (큐레잇)
+
+설명: 대학생의 전공·학습목표·예산에 맞는 AI 툴을 큐레이션해주는 웹서비스
+
+추가 기능: 하단 파트너/광고 문의 폼
+
+모든 UI 및 서버 메시지는 한국어로 표시한다.
+
+
+
+---
+
+B. 기능 구성
+
+1️⃣ 랜딩 페이지 /
+
+메인 타이틀: “CurAIte – 대학생을 위한 AI 툴 큐레이터”
+
+서브 문구: “전공과 목표에 따라 당신에게 딱 맞는 AI 툴을 추천합니다.”
+
+CTA 버튼: “시작하기” → /onboarding 이동
+
+섹션1: 왜 CurAIte를 써야 하나요?
+
+20대 대학생 감성으로 3~4개의 카드 구성
+
+예시 문구:
+
+“팀플할 때 쓰는 AI, 한눈에 골라요.”
+
+“무료 툴 중심으로 합리적인 조합만 추천해요.”
+
+“전공별 베스트 픽, 선배가 추천한 그 AI!”
+
+
+
+사이트 하단: 파트너 / 광고 문의 안내 섹션
+
+안내 문구:
+
+> “재활용 및 재사용 우산에 광고를 넣어서 무료 공유 우산 서비스를 시작합니다.
+도둑맞을 걱정도 없습니다.”
+
+
+
+광고 신청 폼: 기업명, 대표자명, 전화번호, 이메일
+
+제출 시 POST /api/partner
+
+제출 즉시 DB에 저장되어 관리자 페이지에서 확인 가능
+
+
+
+
+---
+
+2️⃣ 온보딩 /onboarding
+
+입력 폼 필드:
+
+이메일, 전공, 학년, 목표(논문/리서치/코딩/디자인/발표), 예산(무료/학생할인/유료가능)
+
+
+제출 시 POST /api/users → 사용자 생성
+
+생성된 userId로 /recommend/:userId 이동
+
+
+
+---
+
+3️⃣ 추천 페이지 /recommend/:userId
+
+POST /api/recommend 호출
+
+AI 툴 추천 5개 카드 표시(툴명, 설명, 가격타입, 바로가기 버튼)
+
+각 카드 클릭 시 POST /api/usage (event=click)
+
+“저장” 버튼 클릭 시 POST /api/usage (event=save)
+
+
+
+---
+
+4️⃣ 관리자 페이지
+
+로그인 경로: /admin
+
+관리자 계정: admin / 123456
+
+로그인 성공 시 /admin/dashboard
+
+대시보드 탭 구성:
+
+1. 사용자 리스트: 실제 온보딩으로 등록된 사용자만 표시 (최신순)
+
+
+2. 파트너 문의: 실제 /api/partner로 제출된 문의만 표시 (최신순)
+
+
+3. AI 툴 관리: Tool 목록 + CRUD
+
+
+
+모든 데이터는 **PostgreSQL(DB)**에서 직접 조회한 결과만 표시해야 한다.
+(가짜 JSON, 더미 객체 생성 금지)
+
+
+
+---
+
+C. 서버(API)
+
+기술 스택: Express + Prisma + PostgreSQL(Neon)
+
+API 경로	설명
+
+POST /api/users	사용자 생성 (이메일, 전공, 학년, 목표, 예산)
+POST /api/recommend	룰 기반 + 로그 가중치 추천 5개 반환
+POST /api/usage	사용 로그 저장
+POST /api/partner	파트너 문의 저장
+GET /api/admin/users	관리자용 사용자 목록 조회
+GET /api/admin/partners	관리자용 파트너 문의 조회
+POST /api/admin/login	관리자 로그인
+POST /api/admin/logout	로그아웃
+GET /api/tools	전체 툴 조회
+POST /api/admin/tools	툴 생성
+PATCH /api/admin/tools/:id	툴 수정
+DELETE /api/admin/tools/:id	툴 삭제
+
+
+
+---
+
+D. 데이터베이스 스키마 (Prisma)
+
+model User {
+  id         String   @id @default(cuid())
+  email      String   @unique
+  major      String
+  grade      Int
+  goals      String
+  budgetTier String
+  createdAt  DateTime @default(now())
+  usage      UsageLog[]
+}
+
+model Tool {
+  id          String   @id @default(cuid())
+  name        String
+  category    String
+  tags        String[]
+  difficulty  Int
+  priceType   String
+  url         String
+  description String
+  createdAt   DateTime @default(now())
+  usage       UsageLog[]
+}
+
+model UsageLog {
+  id        String   @id @default(cuid())
+  userId    String
+  toolId    String
+  event     String
+  weight    Float
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  tool      Tool     @relation(fields: [toolId], references: [id])
+}
+
+model PartnerInquiry {
+  id        String   @id @default(cuid())
+  company   String
+  contact   String
+  phone     String
+  email     String
+  createdAt DateTime @default(now())
+}
+
+
+---
+
+E. 환경 변수 (.env)
+
+DATABASE_URL="postgresql://<USER>:<PASSWORD>@<HOST>/<DB>?sslmode=require"
+PORT=8080
+SESSION_SECRET="replace_me"
+ADMIN_USER=admin
+ADMIN_PASS=123456
+BIZ_NAME="우산빌려"
+PRIVACY_OFFICER="최성준"
+BIZ_ADDR="성북구 정릉로 77 국민대학교 경영관"
+
+
+---
+
+F. 필수 조건 요약
+
+✅ 실제 Neon PostgreSQL DB와 연결되어야 한다.
+✅ 모든 제출 데이터는 DB에 즉시 저장되고, 관리자 페이지에서 실시간 반영.
+✅ 임의 데이터, 하드코딩된 응답, 가짜 JSON, 자동 생성 객체 금지.
+✅ 모든 UI, 에러, 성공 메시지는 자연스러운 한국어.
+✅ DB 연결 성공 시 콘솔에 “✅ Neon PostgreSQL connected successfully” 로그 출력.
+✅ DB 연결 실패 시 즉시 오류 출력하고 서버 종료.
+
+
+---
+
+G. README에 포함할 내용
+
+설치 및 실행 방법(한글로)
+
+.env 예시
+
+DB 마이그레이션 명령어
+
+로컬 → 프로덕션 배포 절차
+
+관리자 로그인 방법
+
+데이터 확인 방법
